@@ -96,9 +96,9 @@ h1{font:italic 600 23px/1 "Bodoni Moda",Didot,"Bodoni 72",Georgia,serif;letter-s
   <div class="seg" role="group" aria-label="Mirror shape">
     <button data-mode="0">Triangle</button>
     <button data-mode="6">Star</button>
-    <button data-mode="12">Mandala</button>
+    <button data-mode="16">Mandala</button>
   </div>
-  <div class="glass" role="group" aria-label="Glass colours" id="glass"></div>
+  <div class="glass" role="group" aria-label="Glass" id="glass"></div>
   <div class="actions">
     <button id="sound" class="side" aria-pressed="false">
       <svg viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.500-4H4z"/><path class="waves" d="M15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/><path class="slash" d="m16 9.500 5 5m0-5-5 5"/></svg>
@@ -125,25 +125,30 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 /* ---------- glass sets ---------- */
 const SETS = [
-  {name:'Jewel',  bg:'#0c1138', mult:false, glow:.42, colors:['#ff1f6d','#2f6bff','#00c48c','#ffb400','#9b4dff','#00d5ff']},
-  {name:'Daylight', bg:'#f3f7ff', mult:true, glow:.04, colors:['#e8243f','#1e63d6','#0fa066','#ffae00','#7a35c4','#f0559a']},
-  {name:'Lagoon', bg:'#03262f', mult:false, glow:.34, colors:['#5fe3cf','#b8f2a9','#2f9fe0','#f2f7a1','#17808f','#eafffb']},
-  {name:'Ember',  bg:'#210513', mult:false, glow:.40, colors:['#ff3b12','#ff8a00','#ffd23f','#e0185f','#8e1b8a','#ffe6bd']}
+  {name:'Glitter', kind:'glitter', mode:0, glow:.2, sat:1.14,
+   swatch:'radial-gradient(circle at 30% 30%,#fff1c9 0 9%,transparent 10%),radial-gradient(circle at 68% 42%,#e8102a 0 11%,transparent 12%),radial-gradient(circle at 42% 70%,#0fc46b 0 11%,transparent 12%),conic-gradient(#ffd27a,#19d3e8,#2a6bff,#ffb21c,#ffd27a)'},
+  {name:'Rose window', kind:'rose', mode:16, glow:.4, sat:1.1,
+   swatch:'repeating-conic-gradient(transparent 0 26deg,#12041f 26deg 30deg),radial-gradient(circle,#ff336b 0 20%,#8c24f2 34%,#1433ff 55%,#ff082b 80%)'},
+  {name:'Marble', kind:'marble', mode:6, glow:.2, sat:1.14,
+   swatch:'repeating-radial-gradient(circle at 35% 40%,#ffc814 0 4px,#d30f14 4px 7px,#3a0210 7px 9px,#c80a86 9px 12px,#08a077 12px 15px)'},
+  {name:'Gems', kind:'gems', mode:0, glow:.36, sat:1.1,
+   swatch:'conic-gradient(#ff0a5c,#8a2bff,#1450ff,#00c8ff,#00b878,#ffa200,#ff0a5c)'}
 ];
+const GEM_COLORS = ['#ff0a5c','#1450ff','#00b878','#ffa200','#8a2bff','#00c8ff'];
+const MODES = [0, 6, 16];
 const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
 
-let setIndex = 0, mode = 0;
+let setIndex = 0, mode = SETS[0].mode;
 try {
-  const s = JSON.parse(localStorage.getItem('kaleidoscope') || '{}');
+  const s = JSON.parse(localStorage.getItem('kaleidoscope-v2') || '{}');
   if (SETS[s.set]) setIndex = s.set;
-  if ([0, 6, 12].includes(s.mode)) mode = s.mode;
+  if (MODES.includes(s.mode)) mode = s.mode;
 } catch (e) {}
-const remember = () => { try { localStorage.setItem('kaleidoscope', JSON.stringify({set:setIndex, mode})); } catch (e) {} };
+const remember = () => { try { localStorage.setItem('kaleidoscope-v2', JSON.stringify({set:setIndex, mode})); } catch (e) {} };
 
 /* ---------- glass pieces ---------- */
 const WASHES = 16, SHARDS = 150;
 let pieces = [];
-const bg = rgb(SETS[setIndex].bg);
 function spot(i, n) {
   const r = Math.sqrt((i + Math.random()) / n) * 1.04, t = i * 2.399963 + rnd(-.45, .45);
   return [r * Math.cos(t), r * Math.sin(t)];
@@ -157,7 +162,7 @@ function makePiece(i, n, wash) {
   const ci = (i + Math.floor(Math.random() * 2)) % 6;
   return {hx, hy, x:hx, y:hy, vx:0, vy:0, rot:rnd(0, 6.283), va:0, size, shape, ci,
     alpha: wash ? rnd(.35, .6) : rnd(.72, .96), w: wash ? rnd(-.4, .7) : rnd(-.75, 1.4),
-    k: rnd(4, 10), damp: rnd(1.8, 3.4), sx: rnd(-1, 1), sy: rnd(-1, 1), col: rgb(SETS[setIndex].colors[ci])};
+    k: rnd(4, 10), damp: rnd(1.8, 3.4), sx: rnd(-1, 1), sy: rnd(-1, 1), col: rgb(GEM_COLORS[ci])};
 }
 for (let i = 0; i < WASHES; i++) pieces.push(makePiece(i, WASHES, true));
 for (let i = 0; i < SHARDS; i++) pieces.push(makePiece(i, SHARDS, false));
@@ -169,6 +174,9 @@ const g = {x:0, y:0}, gt = {x:0, y:0};   /* gravity in screen space: x right, y 
 let turn = .3, turnVel = 0, cell = .3, flash = 0, lastShuffle = 0, isFull = false, full = 0;
 let offX = 0, offY = 0, offTX = 0, offTY = 0;
 let live = false;
+/* how the contents of the cell slide, jostle and get reshuffled */
+const flow = {x:0, y:0, vx:0, vy:0}, drift = {x:0, y:0}, driftTo = {x:0, y:0};
+let phase = 0, phaseTo = 0;
 
 function step(dt, t) {
   const ease = Math.min(1, dt * 9);
@@ -178,9 +186,14 @@ function step(dt, t) {
   const before = cell;
   cell += (turn - (live ? g.x * 1.7 : 0) - cell) * Math.min(1, dt * 6);
   const dc = cell - before, ca = Math.cos(cell), sa = Math.sin(cell);
-  const set = SETS[setIndex], mix = Math.min(1, dt * 5), nb = rgb(set.bg);
-  for (let j = 0; j < 3; j++) bg[j] += (nb[j] - bg[j]) * mix;
-  const targets = set.colors.map(rgb);
+  flow.vx += ((g.x * .5 - flow.x) * 7 - flow.vx * 3.4) * dt;
+  flow.vy += ((-g.y * .5 - flow.y) * 7 - flow.vy * 3.4) * dt;
+  flow.x += flow.vx * dt; flow.y += flow.vy * dt;
+  phaseTo += Math.hypot(flow.vx, flow.vy) * dt * 1.3;
+  if (!live && !drag && !calm) { phaseTo += dt * .2; driftTo.x += dt * .016; }
+  const settle = Math.min(1, dt * 3.5);
+  phase += (phaseTo - phase) * settle;
+  drift.x += (driftTo.x - drift.x) * settle; drift.y += (driftTo.y - drift.y) * settle;
   for (const p of pieces) {
     const tx = p.hx * ca - p.hy * sa + g.x * p.w * .32;
     const ty = p.hx * sa + p.hy * ca - g.y * p.w * .32;
@@ -195,8 +208,6 @@ function step(dt, t) {
     }
     p.va = (p.va + (p.vx * p.sx + p.vy * p.sy) * dt * 6) * Math.exp(-dt * 1.8);
     p.rot += p.va * dt + dc;
-    const c = targets[p.ci];
-    p.col[0] += (c[0] - p.col[0]) * mix; p.col[1] += (c[1] - p.col[1]) * mix; p.col[2] += (c[2] - p.col[2]) * mix;
   }
   offX += (offTX - offX) * Math.min(1, dt * 3); offY += (offTY - offY) * Math.min(1, dt * 3);
   flash *= Math.exp(-dt * 6);
@@ -211,6 +222,7 @@ function shake(strength, dx = 0, dy = 0) {
     p.vx += Math.cos(a) * v + dx * strength; p.vy += Math.sin(a) * v + dy * strength;
     p.va += rnd(-11, 11) * strength;
   }
+  flow.vx += rnd(-2.6, 2.6) * strength + dx; flow.vy += rnd(-2.6, 2.6) * strength + dy;
   const now = performance.now();
   if (now - lastShuffle < 550) return;
   lastShuffle = now;
@@ -223,6 +235,8 @@ function shake(strength, dx = 0, dy = 0) {
     }
   }
   offTX = rnd(-.14, .14); offTY = rnd(-.14, .14);
+  phaseTo += rnd(2.4, 4) * (calm ? .4 : 1);
+  driftTo.x += rnd(-1.5, 1.5); driftTo.y += rnd(-1.5, 1.5);
   turnVel += rnd(-2.2, 2.2) * strength;
   flash = calm ? 0 : 1;
   if (navigator.vibrate) { try { navigator.vibrate([14, 40, 20]); } catch (e) {} }
@@ -250,6 +264,188 @@ function clinks(dt) {
 }
 
 /* ---------- drawing ---------- */
+const FULL_VS = `attribute vec2 a; varying vec2 v_c; void main(){ v_c = a * 1.15; gl_Position = vec4(a, 0., 1.); }`;
+const PREC = `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+`;
+const HEAD = PREC + `
+varying vec2 v_c;
+uniform sampler2D u_noise, u_pal;
+uniform vec2 u_flow, u_apex;
+uniform float u_rot, u_phase, u_light;
+vec4 rnd4(vec2 id){ return texture2D(u_noise, (mod(id, 256.) + .5) / 256.); }
+float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3. - 2.*f); return texture2D(u_noise, (i + f + .5) / 256.).r; }
+float fbm(vec2 p){ return .55*vnoise(p) + .30*vnoise(p*2.03 + 17.1) + .15*vnoise(p*4.11 + 43.7); }
+vec3 pal(float row, float i){ return texture2D(u_pal, vec2((mod(i, 16.) + .5) / 16., (row + .5) / 4.)).rgb; }
+vec2 turned(vec2 p){ float c = cos(u_rot), s = sin(u_rot); return mat2(c, s, -s, c) * p; }
+`;
+
+/* glitter and sequins held in black-rimmed cells over crumpled foil */
+const GLITTER_FS = HEAD + `
+void main(){
+  vec2 p = turned(v_c), x = p * 1.8 + u_flow * .7;
+  vec2 n = floor(vec2(x.x, x.y / .8660254)), mr = vec2(0.), mg = vec2(0.);
+  float md = 8.;
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 g = n + vec2(float(i), float(j));
+    vec2 r = vec2(g.x + .5*mod(g.y, 2.) + .25, (g.y + .5)*.8660254) + .15*sin(u_phase + 6.2831*rnd4(g).xy) - x;
+    float d = dot(r, r); if (d < md) { md = d; mr = r; mg = g; }
+  }
+  float e = 8.;
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 g = mg + vec2(float(i), float(j));
+    vec2 r = vec2(g.x + .5*mod(g.y, 2.) + .25, (g.y + .5)*.8660254) + .15*sin(u_phase + 6.2831*rnd4(g).xy) - x;
+    vec2 k = r - mr;
+    if (dot(k, k) > .001) e = min(e, dot(.5*(mr + r), normalize(k)));
+  }
+  vec3 col;
+  if (e > .128) {
+    vec2 y = p * 33. + u_flow * 22. + mg * 3.7, m = floor(y), f = fract(y);
+    float d1 = 8., d2 = 8.; vec4 id = vec4(0.);
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+      vec2 g = vec2(float(i), float(j)); vec4 h = rnd4(m + g);
+      vec2 r = g + .1 + .8*h.xy - f; float d = dot(r, r);
+      if (d < d1) { d2 = d1; d1 = d; id = h; } else if (d < d2) d2 = d;
+    }
+    d1 = sqrt(d1); d2 = sqrt(d2);
+    float al = cos(id.w*6.2831 + u_phase*.8 - u_light);
+    col = pal(1., floor(id.z*16.)) * (.44 + 1.0*max(al, 0.) + .34*step(.84, id.x)) * (1.32 - .58*d1);
+    col += smoothstep(.82, 1., al) * smoothstep(.55, .05, d1) * 1.1;
+    vec2 gy = p*9. + u_flow*7. + mg*2.1, gi = floor(gy), gf = fract(gy) - .5;
+    vec4 gh = rnd4(gi + 53.);
+    float tw = pow(max(cos(gh.z*6.2831 + u_phase*1.6 - u_light*2.), 0.), 6.);
+    vec2 gd = abs(gf - (gh.xy - .5)*.5);
+    float glint = tw * step(.22, gh.w) * (smoothstep(.16, 0., length(gd)) + smoothstep(.03, 0., min(gd.x, gd.y)) * smoothstep(.34, 0., max(gd.x, gd.y)));
+    col = mix(vec3(.23, .12, .03), col, smoothstep(.01, .2, d2 - d1));
+    vec2 z = p * 8.5 + u_flow * 7. + mg * 1.3, zi = floor(z);
+    vec4 h = rnd4(zi + 91.);
+    if (h.z > .74) {
+      vec2 f2 = abs(fract(z) - .5 - (h.xy - .5)*.2);
+      float hex = max(f2.x*.866 + f2.y*.5, f2.y);
+      float a2 = max(cos(h.w*6.2831 + u_phase - u_light), 0.);
+      vec3 seq = pal(1., floor(h.x*16.)) * (.6 + .65*a2) + pow(a2, 18.)*.8;
+      seq += smoothstep(.04, 0., abs(hex - .25))*.35;
+      col = mix(col, vec3(.08, .02, .02), 1. - smoothstep(.36, .39, hex));
+      col = mix(col, seq, 1. - smoothstep(.31, .34, hex));
+    }
+    col *= .78 + .55*smoothstep(.13, .5, e);
+    col += glint * vec3(1., .96, .86);
+  } else {
+    vec2 k = p * 12. + u_flow * 4., m = floor(k), f = fract(k);
+    float d1 = 8.; vec4 id = vec4(0.);
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+      vec2 g = vec2(float(i), float(j)); vec4 h = rnd4(m + g + 37.);
+      vec2 r = g + h.xy - f; float d = dot(r, r);
+      if (d < d1) { d1 = d; id = h; }
+    }
+    float al = max(cos(id.z*6.2831 - u_light*1.3), 0.);
+    col = mix(vec3(0., .2, .62), vec3(.05, .82, .8), id.w) * (.45 + .78*al) + pow(al, 14.)*.65;
+    vec2 sy = p*6.5 + u_flow*3. + 11.3, sf = fract(sy) - .5; vec4 sh = rnd4(floor(sy) + 7.);
+    if (sh.z > .62) {
+      float sa = atan(sf.y, sf.x + .00001) + sh.w*6.2831, sl = length(sf);
+      col = mix(col, vec3(.01, .006, .03), 1. - smoothstep(-.025, .025, sl - .2 - .15*pow(abs(cos(sa*3.)), 3.)));
+    }
+  }
+  float rim = smoothstep(.04, .052, e) * (1. - smoothstep(.128, .14, e));
+  col = mix(col, vec3(.008, .006, .018), rim);
+  col += vec3(.08, .42, .75) * smoothstep(.014, 0., abs(e - .062)) * .75;
+  col += vec3(1., .72, .28) * smoothstep(.012, 0., abs(e - .128)) * .55;
+  gl_FragColor = vec4(col, 1.);
+}`;
+
+/* leaded glass around the point the two mirrors meet, so it reads as a rose window */
+const ROSE_FS = HEAD + `
+const float M = 48.;
+void main(){
+  vec2 d = v_c - u_apex;
+  float r = length(d);
+  vec2 x = vec2((atan(d.y, d.x + .00001) + u_rot*.6) * M / 6.2831853, r*7.4 + u_flow.x*2.4 - u_flow.y*1.6);
+  vec2 n = floor(x), f = fract(x), mr = vec2(0.), mg = vec2(0.);
+  float md = 8.; vec4 id = vec4(0.);
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 g = vec2(float(i), float(j)); vec4 h = rnd4(vec2(mod(n.x + g.x, M), n.y + g.y));
+    vec2 v = g + .5 + .37*sin(u_phase + 6.2831*h.xy) - f; float q = dot(v, v);
+    if (q < md) { md = q; mr = v; mg = g; id = h; }
+  }
+  float e = 8.;
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 g = mg + vec2(float(i), float(j)); vec4 h = rnd4(vec2(mod(n.x + g.x, M), n.y + g.y));
+    vec2 v = g + .5 + .37*sin(u_phase + 6.2831*h.xy) - f, k = v - mr;
+    if (dot(k, k) > .001) e = min(e, dot(.5*(mr + v), normalize(k)));
+  }
+  float t = r + (id.z - .5)*.1;
+  vec3 c = vec3(1., .2, .42);
+  c = mix(c, vec3(.55, .14, .95), smoothstep(.22, .34, t));
+  c = mix(c, vec3(.08, .2, 1.), smoothstep(.46, .56, t));
+  c = mix(c, vec3(1., .03, .17), smoothstep(.74, .84, t));
+  c = mix(c, vec3(.7, 0., .1), smoothstep(1.04, 1.24, t));
+  if (id.w > .86) c = mix(c, vec3(.1, .72, 1.), .75);
+  vec4 gr = rnd4(floor(v_c*135. + u_flow*14.));
+  vec3 other = c.r > c.b ? vec3(.3, .12, 1.) : vec3(1., .08, .35);
+  c = mix(c, other, step(.8, gr.y)*.8);
+  c *= (.5 + 1.0*gr.x) * (.62 + .8*smoothstep(0., .42, e)) * (.82 + .36*id.x);
+  float al = max(cos(gr.w*6.2831 + u_phase*1.4 - u_light), 0.);
+  c += step(.86, gr.z) * pow(al, 8.) * vec3(.55, .7, 1.);
+  float lead = 1. - smoothstep(.055, .1, e);
+  float ring = min(min(abs(r - .25) - .008, abs(r - .53) - .012), abs(r - .8) - .014);
+  lead = max(lead, 1. - smoothstep(0., .006, ring));
+  lead = max(lead, 1. - smoothstep(.03, .05, r));
+  gl_FragColor = vec4(mix(c, vec3(.018, .004, .035), lead), 1.);
+}`;
+
+/* poured paint: warped contour bands with small lacing cells */
+const MARBLE_FS = HEAD + `
+void main(){
+  vec2 p = turned(v_c)*1.75 + u_flow*.9 + 31.7;
+  vec2 q = vec2(fbm(p), fbm(p + vec2(5.2, 1.3)));
+  vec2 w = vec2(fbm(p + 2.6*q + vec2(1.7, 9.2) + .22*vec2(sin(u_phase), cos(u_phase))), fbm(p + 2.6*q + vec2(8.3, 2.8)));
+  /* wide colour bands, each with finer veins inside, the way poured paint settles */
+  float v = fbm(p + 2.7*w), band = v*13. + vnoise(p*11.)*.3;
+  float bi = floor(band), bf = fract(band), vein = bf*3., vf = fract(vein);
+  vec3 col = pal(0., mod(bi, 8.)*2. + mod(floor(vein), 2.)) * (.66 + .7*smoothstep(0., .8, vf));
+  col += vec3(1., .72, .25) * smoothstep(.09, 0., abs(vf - .8)) * .2;
+  col = mix(vec3(.05, 0., .03), col, smoothstep(.0, .12, min(vf, 1. - vf)));
+  col = mix(vec3(.02, .0, .02), col, smoothstep(.02, .09, min(bf, 1. - bf)));
+  col += vec3(1., .8, .35) * smoothstep(.022, 0., abs(bf - .12)) * .55;
+  vec2 c = (p + .9*w)*21., n = floor(c), f = fract(c);
+  float d = 8.; vec4 id = vec4(0.);
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 g = vec2(float(i), float(j)); vec4 h = rnd4(n + g);
+    vec2 r = g + .15 + .7*h.xy - f; float s = dot(r, r);
+    if (s < d) { d = s; id = h; }
+  }
+  d = sqrt(d);
+  float mask = smoothstep(.42, .56, vnoise(p*2.5 + q*3.)), size = .2 + .3*id.z;
+  float ring = smoothstep(size - .03, size + .04, d) * (1. - smoothstep(size + .1, size + .2, d));
+  col = mix(col, vec3(.05, 0., .04), ring*mask);
+  col = mix(col, pal(0., mod(bi, 8.)*2. + 3. + floor(id.w*4.))*(1.45 - d*1.3) + .08, (1. - smoothstep(size - .07, size, d))*mask);
+  float al = max(cos(v*31. - u_light), 0.);
+  col += col*pow(al, 10.)*.28 + pow(al, 70.)*.1;
+  col *= .84 + .32*vnoise(v_c*170.);
+  gl_FragColor = vec4(col, 1.);
+}`;
+
+/* velvet and micro glitter behind the loose gems */
+const VELVET_FS = HEAD + `
+void main(){
+  vec2 p = turned(v_c), q = p*2.2 + u_flow*.7;
+  float a = fbm(q), b = fbm(q + vec2(7.3, 2.1) + a*1.5);
+  vec3 col = mix(vec3(.012, .016, .08), vec3(.12, .03, .33), smoothstep(.35, .7, a));
+  col = mix(col, vec3(0., .24, .4), smoothstep(.5, .8, b));
+  col = mix(col, vec3(.45, 0., .22), smoothstep(.6, .85, fbm(q*1.6 + 3.3)));
+  vec2 y = p*40. + u_flow*16., m = floor(y), f = fract(y) - .5; vec4 h = rnd4(m);
+  if (h.z > .68) {
+    float al = max(cos(h.w*6.2831 + u_phase - u_light), 0.), d = length(f - (h.xy - .5)*.4);
+    col += (pal(1., floor(h.x*16.))*(.25 + .75*al) + pow(al, 16.)) * smoothstep(.36, .12, d);
+  }
+  gl_FragColor = vec4(col, 1.);
+}`;
+const CELLS = {glitter:GLITTER_FS, rose:ROSE_FS, marble:MARBLE_FS, gems:VELVET_FS};
+
 const PIECE_VS = `
 attribute vec2 a_pos, a_corner; attribute float a_size, a_rot, a_shape; attribute vec4 a_col;
 uniform float u_tex;
@@ -263,7 +459,7 @@ void main(){
 const PIECE_FS = `
 precision mediump float;
 varying vec2 v_p; varying vec4 v_col; varying float v_shape, v_rot, v_aa;
-uniform float u_light, u_mult;
+uniform float u_light;
 void main(){
   vec2 p = v_p; float r = length(p), d = -1., spec = 0., a = v_col.a; vec3 col = v_col.rgb;
   float lg = u_light - v_rot; vec2 L = vec2(cos(lg), sin(lg));
@@ -275,44 +471,46 @@ void main(){
     float h = cos(fa - ang) * length(q);
     d = h - rad;
     float lit = dot(vec2(cos(fa), sin(fa)), L), bevel = smoothstep(rad*.52 - v_aa, rad*.52 + v_aa, h);
-    col *= mix(.94 + .4 * dot(p, L), .76 + .58 * lit, bevel);
-    spec = bevel * pow(max(lit, 0.), 8.) * .5 + (1. - smoothstep(0., .08, abs(d + .045))) * .3;
-    a *= mix(.84, 1., bevel);
+    float star = step(.5, fract((ang + h*2.)*n/6.2831853));
+    col *= mix(.8 + .28*star + .45*dot(p, L), .58 + .85*max(lit, -.2), bevel);
+    spec = bevel * pow(max(lit, 0.), 9.) * .8 + (1. - smoothstep(0., .055, abs(d + .085))) * .42
+         + (1. - smoothstep(0., .035, abs(h - rad*.52))) * .22;
+    a *= mix(.86, 1., bevel);
   } else if (v_shape < 3.5) {
     d = r - .94;
     vec3 N = normalize(vec3(p, sqrt(max(0., .9 - r*r)) + .001));
     float df = max(dot(N, normalize(vec3(L, .9))), 0.);
-    col *= .42 + .86 * df;
-    spec = pow(df, 22.) * .95 + pow(max(dot(p / (r + .001), -L), 0.), 3.) * smoothstep(.35, .9, r) * .35;
+    col *= .32 + .95 * df;
+    col += v_col.rgb * pow(max(dot(p / (r + .001), -L), 0.), 3.) * smoothstep(.3, .85, r) * .9;
+    spec = pow(df, 30.) * 1.1 + pow(max(dot(N, normalize(vec3(-L, .5))), 0.), 60.) * .6;
   } else if (v_shape < 4.5) {
     vec2 q = p; q.x -= clamp(q.x, -.82, .82);
     d = length(q) - .15;
-    col *= .9 + 2.6 * q.y * L.y;
-    spec = (1. - smoothstep(0., .05, abs(q.y - .065 * L.y))) * .55;
+    col *= .85 + 3. * q.y * L.y;
+    spec = (1. - smoothstep(0., .045, abs(q.y - .065 * L.y))) * .8;
   } else if (v_shape < 5.5) {
     d = abs(r - .72) - .17;
-    float lit = dot(p / (r + .001), L);
-    col *= .85 + .4 * lit;
-    spec = pow(max(lit, 0.), 10.) * .6;
+    float lit = dot(p / (r + .001), L), tube = (r - .72) / .17;
+    col *= .72 + .45 * lit + .35 * (1. - tube*tube);
+    spec = pow(max(lit, 0.), 10.) * (1. - smoothstep(0., .5, abs(tube))) + pow(max(-lit, 0.), 16.)*.35;
   } else {
     a *= smoothstep(1., .05, r);
   }
-  float cov = v_shape > 5.5 ? 1. : 1. - smoothstep(-v_aa, v_aa, d);
+  float cov = 1.;
+  if (v_shape < 5.5) {
+    cov = 1. - smoothstep(-v_aa, v_aa, d);
+    col *= 1. - .68 * smoothstep(-.075, -.02, d);
+  }
   if (cov <= 0.) discard;
   a *= cov; spec *= cov;
-  if (u_mult > .5) { a *= v_shape > 5.5 ? .45 : .7; gl_FragColor = vec4(mix(col, vec3(1.), clamp(spec + .08, 0., 1.)) * a, a); }
-  else gl_FragColor = vec4(col * a + vec3(spec * v_col.a), a);
+  gl_FragColor = vec4(col * a + vec3(spec * v_col.a), a);
 }`;
+
 const VIEW_VS = `attribute vec2 a; void main(){ gl_Position = vec4(a, 0., 1.); }`;
-const VIEW_FS = `
-#ifdef GL_FRAGMENT_PRECISION_HIGH
-precision highp float;
-#else
-precision mediump float;
-#endif
+const VIEW_FS = PREC + `
 uniform sampler2D u_tex;
 uniform vec2 u_center, u_off;
-uniform float u_R, u_base, u_side, u_mode, u_dpr, u_rot, u_light, u_glow, u_flash, u_full;
+uniform float u_R, u_base, u_side, u_mode, u_dpr, u_rot, u_light, u_glow, u_sat, u_flash, u_full;
 const float K = .8660254;
 void main(){
   vec2 p = gl_FragCoord.xy - u_center;
@@ -330,37 +528,49 @@ void main(){
     k = mod(k + .5, 3.) - .5;
     vec3 b = vec3(dot(w, step(abs(k), vec3(.5))), dot(w, step(abs(k - 1.), vec3(.5))), dot(w, step(abs(k - 2.), vec3(.5))));
     s = u_off + .68 * (b.x * vec2(-K, -.5) + b.y * vec2(K, -.5) + b.z * vec2(0., 1.));
-    seam = 1. - smoothstep(0., 1.5 * u_dpr / (u_side * K), min(w.x, min(w.y, w.z)));
+    seam = 1. - smoothstep(0., 1.3 * u_dpr / (u_side * K), min(w.x, min(w.y, w.z)));
   } else {
     /* two mirrors: fold the circle into one wedge */
     float seg = 3.14159265 / u_mode, m = mod(atan(q.y, q.x + .00001), 2. * seg), k = m < seg ? m : 2. * seg - m;
     float rr = abs(mod(len / (u_base * 1.12) + 1., 2.) - 1.);
     s = u_off + vec2(-.42, -.08) + rr * 1.22 * vec2(cos(k), sin(k));
-    seam = (1. - smoothstep(0., 1.4 * u_dpr, min(k, seg - k) * len)) * smoothstep(0., u_base * .3, len);
+    seam = (1. - smoothstep(0., 1.1 * u_dpr, min(k, seg - k) * len)) * smoothstep(u_base * .2, u_base * .6, len);
   }
-  vec2 uv = s / 2.3 + .5, ab = p / (len + 1.) * .003 * min(len / u_base, 1.4);
+  vec2 uv = s / 2.3 + .5, ab = p / (len + 1.) * .0022 * min(len / u_base, 1.4);
   vec3 col = vec3(texture2D(u_tex, uv + ab).r, texture2D(u_tex, uv).g, texture2D(u_tex, uv - ab).b);
-  vec3 soft = texture2D(u_tex, uv, 5.).rgb;
-  col += soft * soft * u_glow;
+  col = clamp(col + (col - texture2D(u_tex, uv, 1.5).rgb) * .55, 0., 1.);   /* crisp edges */
+  vec3 soft = texture2D(u_tex, uv, 4.5).rgb;
+  col += soft * soft * u_glow;                                              /* light bleeding through glass */
+  col = max(mix(vec3(dot(col, vec3(.2126, .7152, .0722))), col, u_sat), 0.);
+  vec3 c1 = min(col, 1.);
+  col = mix(col, c1*c1*(3. - 2.*c1), .26);                                  /* deeper shadows, brighter lights */
+  col *= pow(vec3(.955, .975, .995), vec3(clamp(len / u_side - .5, 0., 5.)));  /* each bounce loses light */
   float refl = max(len / u_base - .5, 0.);
-  col *= 1. / (1. + .16 * refl * refl * (1. - .5 * u_full));
-  col += seam * .085;
+  col *= 1. / (1. + .15 * refl * refl * (1. - .55 * u_full));
+  col = col * (1. - seam * .3) + seam * .05;
 
   float d = len - u_R, inside = 1. - smoothstep(-u_dpr, u_dpr, d);
-  float vig = 1. - .5 * smoothstep(u_R * .74, u_R, len) * (1. - u_full);
-  vec3 outside = col * .16 * exp(-max(d, 0.) / (u_base * 1.1));
+  float vig = 1. - .55 * smoothstep(u_R * .72, u_R, len) * (1. - u_full);
+  vec3 outside = col * .14 * exp(-max(d, 0.) / (u_base * 1.1));
   vec3 res = mix(outside, col * vig + u_flash * .13, inside);
   float rw = 5. * u_dpr;
   float rim = smoothstep(-u_dpr, u_dpr, d) * (1. - smoothstep(rw - u_dpr, rw + u_dpr, d));
   float sh = dot(p / (len + .001), vec2(cos(u_light), sin(u_light)));
   vec3 brass = mix(vec3(.24, .16, .05), vec3(.80, .62, .31), .5 + .5 * sh) + pow(abs(sh), 14.) * vec3(.45, .40, .27);
   res = mix(res, brass, rim * (1. - u_full));
+  res += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5) / 255.;
   gl_FragColor = vec4(res, 1.);
 }`;
 
+/* row 0: poured paint, row 1: glitter and sequins */
+const PAINT = ['#05222c','#0b6a68','#067a58','#19d6a4','#4a0412','#d0121a','#ff6a00','#ffc21a',
+               '#c00a7e','#5a12b4','#08142e','#127a86','#ffa60a','#ffe47a','#a30a12','#ff4a05'];
+const FLAKES = ['#ffd27a','#fff1c9','#e8102a','#ffb21c','#0fc46b','#ffe9a8','#ff3b1f','#e9f6ff',
+                '#19d3e8','#d9a441','#c80030','#7dff9a','#ffcf4d','#2a6bff','#fff8e6','#ff6a00'];
+
 const gl = canvas.getContext('webgl', {antialias:false, alpha:false, powerPreference:'high-performance'});
-const LEVELS = [{dpr:2, tex:1024}, {dpr:1.5, tex:1024}, {dpr:1.15, tex:512}];
-let level = 0, R = {};
+const LEVELS = [{dpr:3, tex:1024}, {dpr:2.25, tex:1024}, {dpr:1.75, tex:1024}, {dpr:1.5, tex:512}];
+let level = 0, R = {}, tick = 0, drawnKey = '';
 const FLOATS = 11;
 const verts = new Float32Array(pieces.length * 6 * FLOATS);
 const CORNERS = [[-1,-1],[1,-1],[1,1],[-1,-1],[1,1],[-1,1]];
@@ -373,33 +583,61 @@ function program(vs, fs, attrs, unis) {
     gl.attachShader(pr, sh);
   }
   gl.linkProgram(pr);
+  if (!gl.getProgramParameter(pr, gl.LINK_STATUS) && !gl.isContextLost()) console.error(gl.getProgramInfoLog(pr));
   const out = {pr, a:{}, u:{}};
   for (const n of attrs) out.a[n] = gl.getAttribLocation(pr, n);
   for (const n of unis) out.u[n] = gl.getUniformLocation(pr, n);
   return out;
 }
+function texture(unit, w, h, data, filter, wrap) {
+  const t = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE0 + unit);
+  gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter === gl.NEAREST ? gl.NEAREST : gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
+  gl.activeTexture(gl.TEXTURE0);
+  return t;
+}
 function target(size) {
   if (R.tex) { gl.deleteTexture(R.tex); gl.deleteFramebuffer(R.fbo); }
   R.size = size;
-  R.tex = gl.createTexture();
+  R.tex = texture(0, size, size, null, gl.LINEAR, gl.CLAMP_TO_EDGE);
   gl.bindTexture(gl.TEXTURE_2D, R.tex);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, size, size, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   R.fbo = gl.createFramebuffer();
   gl.bindFramebuffer(gl.FRAMEBUFFER, R.fbo);
   gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, R.tex, 0);
+  drawnKey = '';
 }
 function initGL() {
-  R = {};
-  R.piece = program(PIECE_VS, PIECE_FS, ['a_pos','a_corner','a_size','a_rot','a_shape','a_col'], ['u_tex','u_light','u_mult']);
-  R.view = program(VIEW_VS, VIEW_FS, ['a'], ['u_tex','u_center','u_off','u_R','u_base','u_side','u_mode','u_dpr','u_rot','u_light','u_glow','u_flash','u_full']);
+  R = {cells:{}}; drawnKey = '';
+  R.piece = program(PIECE_VS, PIECE_FS, ['a_pos','a_corner','a_size','a_rot','a_shape','a_col'], ['u_tex','u_light']);
+  R.view = program(VIEW_VS, VIEW_FS, ['a'], ['u_tex','u_center','u_off','u_R','u_base','u_side','u_mode','u_dpr','u_rot','u_light','u_glow','u_sat','u_flash','u_full']);
   R.buf = gl.createBuffer(); R.quad = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, R.quad);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 3,-1, -1,3]), gl.STATIC_DRAW);
+  const noise = new Uint8Array(256 * 256 * 4);
+  for (let i = 0; i < noise.length; i++) noise[i] = Math.random() * 256;
+  texture(1, 256, 256, noise, gl.LINEAR, gl.REPEAT);
+  const colours = new Uint8Array(16 * 4 * 4).fill(255);
+  [PAINT, FLAKES].forEach((row, y) => row.forEach((hex, x) => rgb(hex).forEach((v, i) => colours[(y * 16 + x) * 4 + i] = Math.round(v * 255))));
+  texture(2, 16, 4, colours, gl.NEAREST, gl.CLAMP_TO_EDGE);
   target(LEVELS[level].tex);
+}
+/* each glass is compiled the first time it is chosen */
+function cellProgram(kind) {
+  if (!R.cells[kind]) R.cells[kind] = program(FULL_VS, CELLS[kind], ['a'], ['u_noise','u_pal','u_flow','u_apex','u_rot','u_phase','u_light']);
+  return R.cells[kind];
+}
+function fullTriangle(loc) {
+  gl.bindBuffer(gl.ARRAY_BUFFER, R.quad);
+  gl.enableVertexAttribArray(loc);
+  gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.disableVertexAttribArray(loc);
 }
 
 let dpr = 1, W = 0, H = 0, stageX = 0, stageY = 0, baseR = 150;
@@ -413,39 +651,52 @@ function resize() {
   baseR = Math.max(70, Math.min(s.width / 2 - 13, s.height / 2 - 9));
 }
 
-const lightAngle = () => Math.atan2(.85 + g.y * .9, -.5 - g.x * 2.2);
+const lightAngle = t => Math.atan2(.85 + g.y * .9, -.5 - g.x * 2.2) + (calm ? 0 : Math.sin(t * .8) * .22);
 
-function draw(t, fullness) {
-  const set = SETS[setIndex], light = lightAngle();
-  /* pass 1: the object cell at the end of the tube */
-  let n = 0;
-  for (const p of pieces) {
-    for (const c of CORNERS) {
-      verts[n++] = p.x; verts[n++] = p.y; verts[n++] = c[0]; verts[n++] = c[1];
-      verts[n++] = p.size; verts[n++] = p.rot; verts[n++] = p.shape;
-      verts[n++] = p.col[0]; verts[n++] = p.col[1]; verts[n++] = p.col[2]; verts[n++] = p.alpha;
-    }
-  }
-  const P = R.piece;
+function drawCell(set, light, ox, oy) {
   gl.bindFramebuffer(gl.FRAMEBUFFER, R.fbo);
   gl.viewport(0, 0, R.size, R.size);
-  gl.clearColor(bg[0], bg[1], bg[2], 1); gl.clear(gl.COLOR_BUFFER_BIT);
-  gl.useProgram(P.pr);
-  gl.bindBuffer(gl.ARRAY_BUFFER, R.buf);
-  gl.bufferData(gl.ARRAY_BUFFER, verts, gl.DYNAMIC_DRAW);
-  const layout = [['a_pos',2,0],['a_corner',2,2],['a_size',1,4],['a_rot',1,5],['a_shape',1,6],['a_col',4,7]];
-  for (const [name, size, at] of layout) {
-    gl.enableVertexAttribArray(P.a[name]);
-    gl.vertexAttribPointer(P.a[name], size, gl.FLOAT, false, FLOATS * 4, at * 4);
+  const C = cellProgram(set.kind);
+  gl.useProgram(C.pr);
+  gl.uniform1i(C.u.u_noise, 1); gl.uniform1i(C.u.u_pal, 2);
+  gl.uniform2f(C.u.u_flow, flow.x + drift.x, flow.y + drift.y);
+  gl.uniform2f(C.u.u_apex, ox - .42, oy - .08);
+  gl.uniform1f(C.u.u_rot, cell); gl.uniform1f(C.u.u_phase, phase); gl.uniform1f(C.u.u_light, light);
+  fullTriangle(C.a.a);
+  if (set.kind === 'gems') {
+    let n = 0;
+    for (const p of pieces) {
+      if (p.shape === 6) continue;
+      for (const c of CORNERS) {
+        verts[n++] = p.x; verts[n++] = p.y; verts[n++] = c[0]; verts[n++] = c[1];
+        verts[n++] = p.size; verts[n++] = p.rot; verts[n++] = p.shape;
+        verts[n++] = p.col[0]; verts[n++] = p.col[1]; verts[n++] = p.col[2]; verts[n++] = p.alpha;
+      }
+    }
+    const P = R.piece;
+    gl.useProgram(P.pr);
+    gl.bindBuffer(gl.ARRAY_BUFFER, R.buf);
+    gl.bufferData(gl.ARRAY_BUFFER, verts.subarray(0, n), gl.DYNAMIC_DRAW);
+    const layout = [['a_pos',2,0],['a_corner',2,2],['a_size',1,4],['a_rot',1,5],['a_shape',1,6],['a_col',4,7]];
+    for (const [name, size, at] of layout) {
+      gl.enableVertexAttribArray(P.a[name]);
+      gl.vertexAttribPointer(P.a[name], size, gl.FLOAT, false, FLOATS * 4, at * 4);
+    }
+    gl.uniform1f(P.u.u_tex, R.size); gl.uniform1f(P.u.u_light, light);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.drawArrays(gl.TRIANGLES, 0, n / FLOATS);
+    gl.disable(gl.BLEND);
+    for (const [name] of layout) gl.disableVertexAttribArray(P.a[name]);
   }
-  gl.uniform1f(P.u.u_tex, R.size); gl.uniform1f(P.u.u_light, light); gl.uniform1f(P.u.u_mult, set.mult ? 1 : 0);
-  gl.enable(gl.BLEND);
-  if (set.mult) gl.blendFunc(gl.DST_COLOR, gl.ONE_MINUS_SRC_ALPHA); else gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-  gl.drawArrays(gl.TRIANGLES, 0, pieces.length * 6);
-  gl.disable(gl.BLEND);
-  for (const [name] of layout) gl.disableVertexAttribArray(P.a[name]);
   gl.bindTexture(gl.TEXTURE_2D, R.tex);
   gl.generateMipmap(gl.TEXTURE_2D);
+}
+
+function draw(t, fullness) {
+  const set = SETS[setIndex], light = lightAngle(t);
+  const ox = offX + g.x * .11 + Math.sin(t * .13) * .035, oy = offY - g.y * .07 + Math.cos(t * .11) * .035;
+  /* pass 1: the object cell at the end of the tube (every other frame on slower phones) */
+  if (drawnKey !== set.kind || level < 2 || (++tick & 1)) { drawCell(set, light, ox, oy); drawnKey = set.kind; }
 
   /* pass 2: the mirrors and the eyepiece */
   const V = R.view, e = fullness * fullness * (3 - 2 * fullness);
@@ -454,24 +705,21 @@ function draw(t, fullness) {
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   gl.viewport(0, 0, canvas.width, canvas.height);
   gl.useProgram(V.pr);
-  gl.bindBuffer(gl.ARRAY_BUFFER, R.quad);
-  gl.enableVertexAttribArray(V.a.a);
-  gl.vertexAttribPointer(V.a.a, 2, gl.FLOAT, false, 0, 0);
   gl.uniform1i(V.u.u_tex, 0);
   gl.uniform2f(V.u.u_center, cx * dpr, (H - cy) * dpr);
-  gl.uniform2f(V.u.u_off, offX + g.x * .11 + Math.sin(t * .13) * .035, offY - g.y * .07 + Math.cos(t * .11) * .035);
+  gl.uniform2f(V.u.u_off, ox, oy);
   gl.uniform1f(V.u.u_R, radius * dpr);
   gl.uniform1f(V.u.u_base, baseR * dpr);
-  gl.uniform1f(V.u.u_side, baseR * .86 * (1 + .2 * e) * dpr);
+  gl.uniform1f(V.u.u_side, baseR * .92 * (1 + .2 * e) * dpr);
   gl.uniform1f(V.u.u_mode, mode);
   gl.uniform1f(V.u.u_dpr, dpr);
   gl.uniform1f(V.u.u_rot, -g.x * .14);
   gl.uniform1f(V.u.u_light, light);
   gl.uniform1f(V.u.u_glow, set.glow);
+  gl.uniform1f(V.u.u_sat, set.sat);
   gl.uniform1f(V.u.u_flash, flash);
   gl.uniform1f(V.u.u_full, e);
-  gl.drawArrays(gl.TRIANGLES, 0, 3);
-  gl.disableVertexAttribArray(V.a.a);
+  fullTriangle(V.a.a);
 }
 
 let last = 0, clock = 0, slow = 0, frames = 0;
@@ -486,9 +734,9 @@ function frame(now) {
   bead.style.opacity = (live || keys) ? clamp(m * 4, 0, 1) * (1 - full) : 0;
   if (m > .01) bead.style.transform = `translate(${stageX + g.x / m * (baseR + 2.5)}px,${stageY + g.y / m * (baseR + 2.5)}px)`;
   /* lower the resolution if the phone can't keep up */
-  if (real < 250) { frames++; slow += real; }
-  if (frames >= 100) {
-    if (slow / frames > 27 && level < LEVELS.length - 1) { level++; target(LEVELS[level].tex); resize(); }
+  if (real < 2000) { frames++; slow += Math.min(real, 100); }
+  if (frames >= 45 || (frames >= 6 && slow > 500)) {
+    if (slow / frames > 24 && level < LEVELS.length - 1) { level++; if (LEVELS[level].tex !== R.size) target(LEVELS[level].tex); resize(); }
     frames = 0; slow = 0;
   }
 }
@@ -540,12 +788,10 @@ function listen() {
   listening = true;
   addEventListener('deviceorientation', onOrient);
   addEventListener('devicemotion', onMotion);
-  silence = setTimeout(() => { if (!live) noMotion(); }, 1600);
+  silence = setTimeout(() => { if (!live) noMotion(); }, 3000);
 }
 function noMotion() {
-  removeEventListener('deviceorientation', onOrient);
-  removeEventListener('devicemotion', onMotion);
-  listening = false; motionBtn.hidden = true;
+  motionBtn.hidden = true;
   if (coarse) say('No tilt data from this device. Drag to turn, or tap Shake.');
   requestAnimationFrame(resize);
 }
@@ -589,6 +835,7 @@ canvas.addEventListener('pointermove', e => {
     turnVel = clamp(-da / Math.max(.016, (now - drag.t) / 1000) * .7, -6, 6);
   }
   for (const p of pieces) { p.vx += dx / baseR * rnd(0, .34); p.vy -= dy / baseR * rnd(0, .34); }
+  flow.vx += dx / baseR * .7; flow.vy -= dy / baseR * .7;
   drag.moved += Math.hypot(dx, dy); drag.x = e.clientX; drag.y = e.clientY; drag.t = now;
 });
 function release(e) {
@@ -633,10 +880,11 @@ showMode();
 
 const glassBtns = SETS.map((s, i) => {
   const b = document.createElement('button'), dot = document.createElement('i'), name = document.createElement('span');
-  dot.style.background = `conic-gradient(${[...s.colors, s.colors[0]].join(',')})`;
+  dot.style.background = s.swatch;
   name.textContent = s.name; b.setAttribute('aria-label', s.name + ' glass');
   b.append(dot, name);
-  b.addEventListener('click', () => { setIndex = i; flash = calm ? 0 : .6; showSet(); remember(); });
+  /* each glass opens with the mirrors that suit it */
+  b.addEventListener('click', () => { setIndex = i; mode = s.mode; flash = calm ? 0 : .6; showSet(); showMode(); remember(); });
   $('glass').append(b);
   return b;
 });
