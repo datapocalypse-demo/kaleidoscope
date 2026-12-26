@@ -1,0 +1,692 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kaleidoscope</title>
+<meta name="description" content="A kaleidoscope for your phone. Tilt to slide the glass, shake for a new pattern, or drag to turn it.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%230c1138' stroke='%23d9b36c' stroke-width='2'/%3E%3Cpath d='M16 5l9.5 16.5h-19z' fill='%23ff1f6d'/%3E%3Cpath d='M16 27L6.5 10.500h19z' fill='%2300d5ff' opacity='.75'/%3E%3C/svg%3E">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@1,6..96,600&family=Figtree:wght@500;600;700&display=swap">
+<style>
+:root{--brass:#d9b36c;--dim:rgba(255,255,255,.72);--line:rgba(255,255,255,.17);--fill:rgba(20,18,24,.62)}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;overscroll-behavior:none;background:#000;color:#fff}
+body{font:500 14px/1.35 Figtree,system-ui,-apple-system,sans-serif;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-action:manipulation}
+button:focus-visible,canvas:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#view:active{cursor:grabbing}
+#view:focus-visible{outline-offset:-3px}
+#ui{position:fixed;inset:0;display:grid;grid-template:auto 1fr auto / 1fr;pointer-events:none;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.chrome{pointer-events:auto;transition:opacity .35s,visibility .35s,transform .35s}
+body.full .chrome{opacity:0;visibility:hidden}
+body.full header{transform:translateY(-12px)}
+body.full #dock{transform:translateY(24px)}
+#bead{position:fixed;left:0;top:0;width:13px;height:13px;margin:-6.5px;border-radius:50%;pointer-events:none;opacity:0;
+  background:radial-gradient(circle at 35% 30%,#fff6dc,#d9b36c 45%,#6b4a17);box-shadow:0 1px 5px #000}
+#toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 24px);transform:translateX(-50%);white-space:nowrap;padding:9px 16px;border-radius:20px;background:rgba(0,0,0,.72);pointer-events:none;opacity:0;transition:opacity .35s}
+#toast.on{opacity:1}
+#nogl{position:fixed;inset:0;display:grid;place-content:center;padding:32px;text-align:center}
+</style>
+<canvas id="view" tabindex="0" aria-label="Kaleidoscope. Drag to turn it, tap to hide or show the controls, press space to shake, use arrow keys to tilt."></canvas>
+<div id="bead" aria-hidden="true"></div>
+<div id="toast" role="status"></div>
+<div id="ui">
+
+<style>
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px 6px 18px;min-height:56px}
+h1{font:italic 600 23px/1 "Bodoni Moda",Didot,"Bodoni 72",Georgia,serif;letter-spacing:.01em;text-shadow:0 1px 8px #000}
+.tools{display:flex;align-items:center;gap:8px}
+.round{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--fill);border:1px solid var(--line)}
+.round svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+</style>
+<header class="chrome">
+  <h1>Kaleidoscope</h1>
+  <div class="tools">
+    <button id="save" class="round" aria-label="Save this pattern as a picture"><svg viewBox="0 0 24 24"><path d="M12 4v11m-5-4 5 5 5-5M5 20h14"/></svg></button>
+  </div>
+</header>
+<div id="stage"></div>
+
+<style>
+#dock{display:flex;flex-direction:column;gap:10px;width:100%;max-width:440px;margin:0 auto;padding:8px 16px 14px;
+  background:linear-gradient(transparent,rgba(0,0,0,.82) 28%)}
+#hint{text-align:center;color:var(--dim);min-height:19px;font-size:13.5px;text-shadow:0 1px 6px #000}
+#motion{min-height:48px;border-radius:24px;background:var(--brass);color:#1b1204;font-weight:700;font-size:15px}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:4px;border:1px solid var(--line);border-radius:26px;background:var(--fill)}
+.seg button{min-height:40px;border-radius:20px;color:var(--dim);font-weight:600;transition:background .2s,color .2s}
+.seg button[aria-pressed=true]{background:#fff;color:#111}
+.glass{display:grid;grid-template-columns:repeat(4,1fr)}
+.glass button{display:flex;flex-direction:column;align-items:center;gap:6px;padding:4px 0;color:var(--dim);font-size:12px;border-radius:14px}
+.glass i{width:38px;height:38px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(255,255,255,.35),inset 0 -6px 12px rgba(0,0,0,.35);transition:transform .2s}
+.glass button[aria-pressed=true]{color:#fff}
+.glass button[aria-pressed=true] i{outline:2px solid var(--brass);outline-offset:3px;transform:scale(1.04)}
+.actions{display:grid;grid-template-columns:64px 1fr 64px;gap:12px;align-items:center}
+.side{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:56px;font-size:11.5px;color:var(--dim);border-radius:14px}
+.side svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.side[aria-pressed=true]{color:var(--brass)}
+.side[aria-pressed=true] .slash,.side[aria-pressed=false] .waves{display:none}
+#shake{min-height:58px;border-radius:29px;font-size:18px;font-weight:700;background:var(--brass);color:#1b1204;transition:transform .12s}
+#shake:active{transform:scale(.96)}
+#motion:not([hidden])~.actions #shake{background:var(--fill);color:#fff;border:1.5px solid var(--brass)}
+@media (max-height:700px){#dock{gap:8px;padding-bottom:8px}.glass span{display:none}.glass i{width:34px;height:34px}}
+@media (orientation:landscape) and (max-height:560px){
+  #ui{grid-template:auto 1fr / 1fr 300px}
+  header{grid-column:1}
+  #stage{grid-column:1}
+  #dock{grid-column:2;grid-row:1/3;justify-content:center;background:linear-gradient(90deg,transparent,rgba(0,0,0,.85) 20%);gap:8px;overflow:auto}
+  .glass span{display:none}
+}
+</style>
+<div id="dock" class="chrome">
+  <p id="hint" role="status">Drag around the glass to turn it.</p>
+  <button id="motion" hidden>Turn on tilt and shake</button>
+  <div class="seg" role="group" aria-label="Mirror shape">
+    <button data-mode="0">Triangle</button>
+    <button data-mode="6">Star</button>
+    <button data-mode="12">Mandala</button>
+  </div>
+  <div class="glass" role="group" aria-label="Glass colours" id="glass"></div>
+  <div class="actions">
+    <button id="sound" class="side" aria-pressed="false">
+      <svg viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.500-4H4z"/><path class="waves" d="M15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/><path class="slash" d="m16 9.500 5 5m0-5-5 5"/></svg>
+      Sound
+    </button>
+    <button id="shake">Shake</button>
+    <button id="expand" class="side">
+      <svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>
+      Full view
+    </button>
+  </div>
+</div>
+</div>
+<div id="nogl" hidden><p>This browser can't draw the kaleidoscope. Try Safari or Chrome with graphics acceleration turned on.</p></div>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const canvas = $('view');
+const coarse = matchMedia('(pointer: coarse)').matches;
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const rnd = (a, b) => a + Math.random() * (b - a);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+/* ---------- glass sets ---------- */
+const SETS = [
+  {name:'Jewel',  bg:'#0c1138', mult:false, glow:.42, colors:['#ff1f6d','#2f6bff','#00c48c','#ffb400','#9b4dff','#00d5ff']},
+  {name:'Daylight', bg:'#f3f7ff', mult:true, glow:.04, colors:['#e8243f','#1e63d6','#0fa066','#ffae00','#7a35c4','#f0559a']},
+  {name:'Lagoon', bg:'#03262f', mult:false, glow:.34, colors:['#5fe3cf','#b8f2a9','#2f9fe0','#f2f7a1','#17808f','#eafffb']},
+  {name:'Ember',  bg:'#210513', mult:false, glow:.40, colors:['#ff3b12','#ff8a00','#ffd23f','#e0185f','#8e1b8a','#ffe6bd']}
+];
+const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
+
+let setIndex = 0, mode = 0;
+try {
+  const s = JSON.parse(localStorage.getItem('kaleidoscope') || '{}');
+  if (SETS[s.set]) setIndex = s.set;
+  if ([0, 6, 12].includes(s.mode)) mode = s.mode;
+} catch (e) {}
+const remember = () => { try { localStorage.setItem('kaleidoscope', JSON.stringify({set:setIndex, mode})); } catch (e) {} };
+
+/* ---------- glass pieces ---------- */
+const WASHES = 16, SHARDS = 150;
+let pieces = [];
+const bg = rgb(SETS[setIndex].bg);
+function spot(i, n) {
+  const r = Math.sqrt((i + Math.random()) / n) * 1.04, t = i * 2.399963 + rnd(-.45, .45);
+  return [r * Math.cos(t), r * Math.sin(t)];
+}
+function makePiece(i, n, wash) {
+  const roll = Math.random();
+  const shape = wash ? 6 : roll < .22 ? 0 : roll < .40 ? 1 : roll < .55 ? 2 : roll < .73 ? 3 : roll < .87 ? 4 : 5;
+  const size = wash ? rnd(.34, .62) : shape === 4 ? rnd(.13, .3) : shape === 3 ? .045 + Math.random() ** 2 * .085
+             : .07 + Math.random() ** 2 * .14;
+  const [hx, hy] = spot(i, n);
+  const ci = (i + Math.floor(Math.random() * 2)) % 6;
+  return {hx, hy, x:hx, y:hy, vx:0, vy:0, rot:rnd(0, 6.283), va:0, size, shape, ci,
+    alpha: wash ? rnd(.35, .6) : rnd(.72, .96), w: wash ? rnd(-.4, .7) : rnd(-.75, 1.4),
+    k: rnd(4, 10), damp: rnd(1.8, 3.4), sx: rnd(-1, 1), sy: rnd(-1, 1), col: rgb(SETS[setIndex].colors[ci])};
+}
+for (let i = 0; i < WASHES; i++) pieces.push(makePiece(i, WASHES, true));
+for (let i = 0; i < SHARDS; i++) pieces.push(makePiece(i, SHARDS, false));
+/* small beads and rods last, so they sit on top */
+pieces.sort((a, b) => (b.shape === 6) - (a.shape === 6) || b.size - a.size);
+
+/* ---------- state ---------- */
+const g = {x:0, y:0}, gt = {x:0, y:0};   /* gravity in screen space: x right, y down */
+let turn = .3, turnVel = 0, cell = .3, flash = 0, lastShuffle = 0, isFull = false, full = 0;
+let offX = 0, offY = 0, offTX = 0, offTY = 0;
+let live = false;
+
+function step(dt, t) {
+  const ease = Math.min(1, dt * 9);
+  g.x += (gt.x - g.x) * ease; g.y += (gt.y - g.y) * ease;
+  turnVel *= Math.exp(-dt * 1.7); turn += turnVel * dt;
+  if (!live && !drag && !calm) turn += dt * .16;
+  const before = cell;
+  cell += (turn - (live ? g.x * 1.7 : 0) - cell) * Math.min(1, dt * 6);
+  const dc = cell - before, ca = Math.cos(cell), sa = Math.sin(cell);
+  const set = SETS[setIndex], mix = Math.min(1, dt * 5), nb = rgb(set.bg);
+  for (let j = 0; j < 3; j++) bg[j] += (nb[j] - bg[j]) * mix;
+  const targets = set.colors.map(rgb);
+  for (const p of pieces) {
+    const tx = p.hx * ca - p.hy * sa + g.x * p.w * .32;
+    const ty = p.hx * sa + p.hy * ca - g.y * p.w * .32;
+    p.vx += ((tx - p.x) * p.k - p.vx * p.damp) * dt;
+    p.vy += ((ty - p.y) * p.k - p.vy * p.damp) * dt;
+    p.x += p.vx * dt; p.y += p.vy * dt;
+    const d2 = p.x * p.x + p.y * p.y;
+    if (d2 > 1.25) {
+      const d = Math.sqrt(d2), nx = p.x / d, ny = p.y / d, vn = p.vx * nx + p.vy * ny;
+      p.x = nx * 1.118; p.y = ny * 1.118;
+      if (vn > 0) { p.vx -= 1.6 * vn * nx; p.vy -= 1.6 * vn * ny; }
+    }
+    p.va = (p.va + (p.vx * p.sx + p.vy * p.sy) * dt * 6) * Math.exp(-dt * 1.8);
+    p.rot += p.va * dt + dc;
+    const c = targets[p.ci];
+    p.col[0] += (c[0] - p.col[0]) * mix; p.col[1] += (c[1] - p.col[1]) * mix; p.col[2] += (c[2] - p.col[2]) * mix;
+  }
+  offX += (offTX - offX) * Math.min(1, dt * 3); offY += (offTY - offY) * Math.min(1, dt * 3);
+  flash *= Math.exp(-dt * 6);
+  full += ((isFull ? 1 : 0) - full) * (calm ? 1 : Math.min(1, dt * 7));
+  clinks(dt);
+}
+
+function shake(strength, dx = 0, dy = 0) {
+  if (calm) strength *= .5;
+  for (const p of pieces) {
+    const a = rnd(0, 6.283), v = rnd(.5, 2.6) * strength;
+    p.vx += Math.cos(a) * v + dx * strength; p.vy += Math.sin(a) * v + dy * strength;
+    p.va += rnd(-11, 11) * strength;
+  }
+  const now = performance.now();
+  if (now - lastShuffle < 550) return;
+  lastShuffle = now;
+  /* swap resting places so the pieces settle into a pattern that is new */
+  for (const wash of [true, false]) {
+    const group = pieces.filter(p => (p.shape === 6) === wash);
+    for (let i = group.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1)), a = group[i], b = group[j];
+      [a.hx, b.hx] = [b.hx, a.hx]; [a.hy, b.hy] = [b.hy, a.hy];
+    }
+  }
+  offTX = rnd(-.14, .14); offTY = rnd(-.14, .14);
+  turnVel += rnd(-2.2, 2.2) * strength;
+  flash = calm ? 0 : 1;
+  if (navigator.vibrate) { try { navigator.vibrate([14, 40, 20]); } catch (e) {} }
+  for (let i = 0; i < 14; i++) clink(rnd(.02, .07), rnd(0, .35));
+}
+
+/* ---------- sound ---------- */
+let audio = null, soundOn = false, budget = 0;
+function clink(vol, delay = 0) {
+  if (!soundOn || !audio) return;
+  const t = audio.currentTime + delay + .005, o = audio.createOscillator(), a = audio.createGain();
+  o.frequency.value = rnd(1900, 5600);
+  a.gain.setValueAtTime(.0001, t);
+  a.gain.exponentialRampToValueAtTime(vol, t + .004);
+  a.gain.exponentialRampToValueAtTime(.0001, t + rnd(.07, .22));
+  o.connect(a); a.connect(audio.destination); o.start(t); o.stop(t + .25);
+}
+function clinks(dt) {
+  if (!soundOn) return;
+  let speed = 0;
+  for (const p of pieces) speed += Math.abs(p.vx) + Math.abs(p.vy);
+  speed /= pieces.length;
+  budget = Math.min(3, budget + Math.max(0, speed - .09) * dt * 40);
+  while (budget >= 1) { clink(Math.min(.05, .008 + speed * .03), rnd(0, .03)); budget--; }
+}
+
+/* ---------- drawing ---------- */
+const PIECE_VS = `
+attribute vec2 a_pos, a_corner; attribute float a_size, a_rot, a_shape; attribute vec4 a_col;
+uniform float u_tex;
+varying vec2 v_p; varying vec4 v_col; varying float v_shape, v_rot, v_aa;
+void main(){
+  float c = cos(a_rot), s = sin(a_rot);
+  gl_Position = vec4((a_pos + mat2(c,s,-s,c) * a_corner * a_size) / 1.15, 0., 1.);
+  v_p = a_corner; v_col = a_col; v_shape = a_shape; v_rot = a_rot;
+  v_aa = 2.6 / (a_size * u_tex);
+}`;
+const PIECE_FS = `
+precision mediump float;
+varying vec2 v_p; varying vec4 v_col; varying float v_shape, v_rot, v_aa;
+uniform float u_light, u_mult;
+void main(){
+  vec2 p = v_p; float r = length(p), d = -1., spec = 0., a = v_col.a; vec3 col = v_col.rgb;
+  float lg = u_light - v_rot; vec2 L = vec2(cos(lg), sin(lg));
+  if (v_shape < 2.5) {
+    float n = v_shape < .5 ? 3. : (v_shape < 1.5 ? 4. : 6.);
+    float rad = v_shape < .5 ? .5 : (v_shape < 1.5 ? .66 : .84);
+    vec2 q = p; if (v_shape > .5 && v_shape < 1.5) q.y *= 1.7;
+    float seg = 6.2831853 / n, ang = atan(q.y, q.x + .00001), fa = floor(.5 + ang / seg) * seg;
+    float h = cos(fa - ang) * length(q);
+    d = h - rad;
+    float lit = dot(vec2(cos(fa), sin(fa)), L), bevel = smoothstep(rad*.52 - v_aa, rad*.52 + v_aa, h);
+    col *= mix(.94 + .4 * dot(p, L), .76 + .58 * lit, bevel);
+    spec = bevel * pow(max(lit, 0.), 8.) * .5 + (1. - smoothstep(0., .08, abs(d + .045))) * .3;
+    a *= mix(.84, 1., bevel);
+  } else if (v_shape < 3.5) {
+    d = r - .94;
+    vec3 N = normalize(vec3(p, sqrt(max(0., .9 - r*r)) + .001));
+    float df = max(dot(N, normalize(vec3(L, .9))), 0.);
+    col *= .42 + .86 * df;
+    spec = pow(df, 22.) * .95 + pow(max(dot(p / (r + .001), -L), 0.), 3.) * smoothstep(.35, .9, r) * .35;
+  } else if (v_shape < 4.5) {
+    vec2 q = p; q.x -= clamp(q.x, -.82, .82);
+    d = length(q) - .15;
+    col *= .9 + 2.6 * q.y * L.y;
+    spec = (1. - smoothstep(0., .05, abs(q.y - .065 * L.y))) * .55;
+  } else if (v_shape < 5.5) {
+    d = abs(r - .72) - .17;
+    float lit = dot(p / (r + .001), L);
+    col *= .85 + .4 * lit;
+    spec = pow(max(lit, 0.), 10.) * .6;
+  } else {
+    a *= smoothstep(1., .05, r);
+  }
+  float cov = v_shape > 5.5 ? 1. : 1. - smoothstep(-v_aa, v_aa, d);
+  if (cov <= 0.) discard;
+  a *= cov; spec *= cov;
+  if (u_mult > .5) { a *= v_shape > 5.5 ? .45 : .7; gl_FragColor = vec4(mix(col, vec3(1.), clamp(spec + .08, 0., 1.)) * a, a); }
+  else gl_FragColor = vec4(col * a + vec3(spec * v_col.a), a);
+}`;
+const VIEW_VS = `attribute vec2 a; void main(){ gl_Position = vec4(a, 0., 1.); }`;
+const VIEW_FS = `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+uniform sampler2D u_tex;
+uniform vec2 u_center, u_off;
+uniform float u_R, u_base, u_side, u_mode, u_dpr, u_rot, u_light, u_glow, u_flash, u_full;
+const float K = .8660254;
+void main(){
+  vec2 p = gl_FragCoord.xy - u_center;
+  float len = length(p), cr = cos(u_rot), sr = sin(u_rot), seam = 0.;
+  vec2 q = vec2(cr*p.x - sr*p.y, sr*p.x + cr*p.y), s;
+  if (u_mode < 1.) {
+    /* three mirrors: fold the plane back into one triangle */
+    vec2 t = q / u_side + vec2(.5, .2886751);
+    float v = t.y / K, u = t.x - v * .5;
+    vec2 id = floor(vec2(u, v)), f = vec2(u, v) - id;
+    float c0 = mod(id.x - id.y, 3.);
+    vec3 w, k;
+    if (f.x + f.y < 1.) { w = vec3(1. - f.x - f.y, f.x, f.y); k = vec3(c0, c0 + 1., c0 + 2.); }
+    else { w = vec3(f.x + f.y - 1., 1. - f.x, 1. - f.y); k = vec3(c0, c0 + 2., c0 + 1.); }
+    k = mod(k + .5, 3.) - .5;
+    vec3 b = vec3(dot(w, step(abs(k), vec3(.5))), dot(w, step(abs(k - 1.), vec3(.5))), dot(w, step(abs(k - 2.), vec3(.5))));
+    s = u_off + .68 * (b.x * vec2(-K, -.5) + b.y * vec2(K, -.5) + b.z * vec2(0., 1.));
+    seam = 1. - smoothstep(0., 1.5 * u_dpr / (u_side * K), min(w.x, min(w.y, w.z)));
+  } else {
+    /* two mirrors: fold the circle into one wedge */
+    float seg = 3.14159265 / u_mode, m = mod(atan(q.y, q.x + .00001), 2. * seg), k = m < seg ? m : 2. * seg - m;
+    float rr = abs(mod(len / (u_base * 1.12) + 1., 2.) - 1.);
+    s = u_off + vec2(-.42, -.08) + rr * 1.22 * vec2(cos(k), sin(k));
+    seam = (1. - smoothstep(0., 1.4 * u_dpr, min(k, seg - k) * len)) * smoothstep(0., u_base * .3, len);
+  }
+  vec2 uv = s / 2.3 + .5, ab = p / (len + 1.) * .003 * min(len / u_base, 1.4);
+  vec3 col = vec3(texture2D(u_tex, uv + ab).r, texture2D(u_tex, uv).g, texture2D(u_tex, uv - ab).b);
+  vec3 soft = texture2D(u_tex, uv, 5.).rgb;
+  col += soft * soft * u_glow;
+  float refl = max(len / u_base - .5, 0.);
+  col *= 1. / (1. + .16 * refl * refl * (1. - .5 * u_full));
+  col += seam * .085;
+
+  float d = len - u_R, inside = 1. - smoothstep(-u_dpr, u_dpr, d);
+  float vig = 1. - .5 * smoothstep(u_R * .74, u_R, len) * (1. - u_full);
+  vec3 outside = col * .16 * exp(-max(d, 0.) / (u_base * 1.1));
+  vec3 res = mix(outside, col * vig + u_flash * .13, inside);
+  float rw = 5. * u_dpr;
+  float rim = smoothstep(-u_dpr, u_dpr, d) * (1. - smoothstep(rw - u_dpr, rw + u_dpr, d));
+  float sh = dot(p / (len + .001), vec2(cos(u_light), sin(u_light)));
+  vec3 brass = mix(vec3(.24, .16, .05), vec3(.80, .62, .31), .5 + .5 * sh) + pow(abs(sh), 14.) * vec3(.45, .40, .27);
+  res = mix(res, brass, rim * (1. - u_full));
+  gl_FragColor = vec4(res, 1.);
+}`;
+
+const gl = canvas.getContext('webgl', {antialias:false, alpha:false, powerPreference:'high-performance'});
+const LEVELS = [{dpr:2, tex:1024}, {dpr:1.5, tex:1024}, {dpr:1.15, tex:512}];
+let level = 0, R = {};
+const FLOATS = 11;
+const verts = new Float32Array(pieces.length * 6 * FLOATS);
+const CORNERS = [[-1,-1],[1,-1],[1,1],[-1,-1],[1,1],[-1,1]];
+
+function program(vs, fs, attrs, unis) {
+  const pr = gl.createProgram();
+  for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+    const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS) && !gl.isContextLost()) console.error(gl.getShaderInfoLog(sh));
+    gl.attachShader(pr, sh);
+  }
+  gl.linkProgram(pr);
+  const out = {pr, a:{}, u:{}};
+  for (const n of attrs) out.a[n] = gl.getAttribLocation(pr, n);
+  for (const n of unis) out.u[n] = gl.getUniformLocation(pr, n);
+  return out;
+}
+function target(size) {
+  if (R.tex) { gl.deleteTexture(R.tex); gl.deleteFramebuffer(R.fbo); }
+  R.size = size;
+  R.tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, R.tex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, size, size, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  R.fbo = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, R.fbo);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, R.tex, 0);
+}
+function initGL() {
+  R = {};
+  R.piece = program(PIECE_VS, PIECE_FS, ['a_pos','a_corner','a_size','a_rot','a_shape','a_col'], ['u_tex','u_light','u_mult']);
+  R.view = program(VIEW_VS, VIEW_FS, ['a'], ['u_tex','u_center','u_off','u_R','u_base','u_side','u_mode','u_dpr','u_rot','u_light','u_glow','u_flash','u_full']);
+  R.buf = gl.createBuffer(); R.quad = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, R.quad);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 3,-1, -1,3]), gl.STATIC_DRAW);
+  target(LEVELS[level].tex);
+}
+
+let dpr = 1, W = 0, H = 0, stageX = 0, stageY = 0, baseR = 150;
+function resize() {
+  dpr = Math.min(window.devicePixelRatio || 1, LEVELS[level].dpr);
+  W = canvas.clientWidth; H = canvas.clientHeight;
+  const w = Math.round(W * dpr), h = Math.round(H * dpr);
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  const s = $('stage').getBoundingClientRect();
+  stageX = s.left + s.width / 2; stageY = s.top + s.height / 2;
+  baseR = Math.max(70, Math.min(s.width / 2 - 13, s.height / 2 - 9));
+}
+
+const lightAngle = () => Math.atan2(.85 + g.y * .9, -.5 - g.x * 2.2);
+
+function draw(t, fullness) {
+  const set = SETS[setIndex], light = lightAngle();
+  /* pass 1: the object cell at the end of the tube */
+  let n = 0;
+  for (const p of pieces) {
+    for (const c of CORNERS) {
+      verts[n++] = p.x; verts[n++] = p.y; verts[n++] = c[0]; verts[n++] = c[1];
+      verts[n++] = p.size; verts[n++] = p.rot; verts[n++] = p.shape;
+      verts[n++] = p.col[0]; verts[n++] = p.col[1]; verts[n++] = p.col[2]; verts[n++] = p.alpha;
+    }
+  }
+  const P = R.piece;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, R.fbo);
+  gl.viewport(0, 0, R.size, R.size);
+  gl.clearColor(bg[0], bg[1], bg[2], 1); gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.useProgram(P.pr);
+  gl.bindBuffer(gl.ARRAY_BUFFER, R.buf);
+  gl.bufferData(gl.ARRAY_BUFFER, verts, gl.DYNAMIC_DRAW);
+  const layout = [['a_pos',2,0],['a_corner',2,2],['a_size',1,4],['a_rot',1,5],['a_shape',1,6],['a_col',4,7]];
+  for (const [name, size, at] of layout) {
+    gl.enableVertexAttribArray(P.a[name]);
+    gl.vertexAttribPointer(P.a[name], size, gl.FLOAT, false, FLOATS * 4, at * 4);
+  }
+  gl.uniform1f(P.u.u_tex, R.size); gl.uniform1f(P.u.u_light, light); gl.uniform1f(P.u.u_mult, set.mult ? 1 : 0);
+  gl.enable(gl.BLEND);
+  if (set.mult) gl.blendFunc(gl.DST_COLOR, gl.ONE_MINUS_SRC_ALPHA); else gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  gl.drawArrays(gl.TRIANGLES, 0, pieces.length * 6);
+  gl.disable(gl.BLEND);
+  for (const [name] of layout) gl.disableVertexAttribArray(P.a[name]);
+  gl.bindTexture(gl.TEXTURE_2D, R.tex);
+  gl.generateMipmap(gl.TEXTURE_2D);
+
+  /* pass 2: the mirrors and the eyepiece */
+  const V = R.view, e = fullness * fullness * (3 - 2 * fullness);
+  const cx = stageX + (W / 2 - stageX) * e, cy = stageY + (H / 2 - stageY) * e;
+  const radius = baseR + (Math.hypot(W, H) * .56 - baseR) * e;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.viewport(0, 0, canvas.width, canvas.height);
+  gl.useProgram(V.pr);
+  gl.bindBuffer(gl.ARRAY_BUFFER, R.quad);
+  gl.enableVertexAttribArray(V.a.a);
+  gl.vertexAttribPointer(V.a.a, 2, gl.FLOAT, false, 0, 0);
+  gl.uniform1i(V.u.u_tex, 0);
+  gl.uniform2f(V.u.u_center, cx * dpr, (H - cy) * dpr);
+  gl.uniform2f(V.u.u_off, offX + g.x * .11 + Math.sin(t * .13) * .035, offY - g.y * .07 + Math.cos(t * .11) * .035);
+  gl.uniform1f(V.u.u_R, radius * dpr);
+  gl.uniform1f(V.u.u_base, baseR * dpr);
+  gl.uniform1f(V.u.u_side, baseR * .86 * (1 + .2 * e) * dpr);
+  gl.uniform1f(V.u.u_mode, mode);
+  gl.uniform1f(V.u.u_dpr, dpr);
+  gl.uniform1f(V.u.u_rot, -g.x * .14);
+  gl.uniform1f(V.u.u_light, light);
+  gl.uniform1f(V.u.u_glow, set.glow);
+  gl.uniform1f(V.u.u_flash, flash);
+  gl.uniform1f(V.u.u_full, e);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.disableVertexAttribArray(V.a.a);
+}
+
+let last = 0, clock = 0, slow = 0, frames = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const real = last ? now - last : 16, dt = Math.min(.033, real / 1000);
+  last = now; clock += dt;
+  step(dt, clock);
+  if (gl.isContextLost()) return;
+  draw(clock, full);
+  const bead = $('bead'), m = Math.hypot(g.x, g.y);
+  bead.style.opacity = (live || keys) ? clamp(m * 4, 0, 1) * (1 - full) : 0;
+  if (m > .01) bead.style.transform = `translate(${stageX + g.x / m * (baseR + 2.5)}px,${stageY + g.y / m * (baseR + 2.5)}px)`;
+  /* lower the resolution if the phone can't keep up */
+  if (real < 250) { frames++; slow += real; }
+  if (frames >= 100) {
+    if (slow / frames > 27 && level < LEVELS.length - 1) { level++; target(LEVELS[level].tex); resize(); }
+    frames = 0; slow = 0;
+  }
+}
+
+/* ---------- words ---------- */
+const hint = $('hint');
+const idleHint = () => live ? 'Tilt to slide the glass. Shake for a new pattern.'
+  : coarse ? 'Drag around the glass to turn it.' : 'Drag to turn. Press space to shake.';
+let hintTimer = 0;
+function say(text, ms) {
+  clearTimeout(hintTimer); hint.textContent = text;
+  if (ms) hintTimer = setTimeout(() => hint.textContent = idleHint(), ms);
+}
+
+/* ---------- tilt and shake ---------- */
+const motionBtn = $('motion');
+const hasAsk = !!((window.DeviceMotionEvent && DeviceMotionEvent.requestPermission) || (window.DeviceOrientationEvent && DeviceOrientationEvent.requestPermission));
+let listening = false, silence = 0, low = null, lastJolt = 0;
+
+function goLive() {
+  if (live) return;
+  live = true; clearTimeout(silence);
+  motionBtn.hidden = true;
+  say(idleHint()); requestAnimationFrame(resize);
+}
+function onOrient(e) {
+  if (e.beta == null || e.gamma == null) return;
+  const b = e.beta * Math.PI / 180, c = e.gamma * Math.PI / 180;
+  const dx = Math.sin(c) * Math.cos(b), dy = -Math.sin(b);
+  const a = (((screen.orientation && screen.orientation.angle) || window.orientation || 0) + 360) % 360;
+  if (a === 90) { gt.x = -dy; gt.y = -dx; }
+  else if (a === 270) { gt.x = dy; gt.y = dx; }
+  else if (a === 180) { gt.x = -dx; gt.y = dy; }
+  else { gt.x = dx; gt.y = -dy; }
+  goLive();
+}
+function onMotion(e) {
+  const a = e.accelerationIncludingGravity;
+  if (!a || a.x == null) return;
+  if (!low) low = {x:a.x, y:a.y, z:a.z};
+  const x = a.x - low.x, y = a.y - low.y, z = a.z - low.z;
+  low.x += x * .15; low.y += y * .15; low.z += z * .15;
+  const force = Math.hypot(x, y, z), now = performance.now();
+  if (force > 9.5 && now - lastJolt > 110) { lastJolt = now; shake(Math.min(1.35, force / 15), x / 20, y / 20); }
+  goLive();
+}
+function listen() {
+  if (listening) return;
+  listening = true;
+  addEventListener('deviceorientation', onOrient);
+  addEventListener('devicemotion', onMotion);
+  silence = setTimeout(() => { if (!live) noMotion(); }, 1600);
+}
+function noMotion() {
+  removeEventListener('deviceorientation', onOrient);
+  removeEventListener('devicemotion', onMotion);
+  listening = false; motionBtn.hidden = true;
+  if (coarse) say('No tilt data from this device. Drag to turn, or tap Shake.');
+  requestAnimationFrame(resize);
+}
+const offer = () => { motionBtn.hidden = false; requestAnimationFrame(resize); };
+
+async function initMotion() {
+  if (!window.DeviceOrientationEvent) { if (coarse) noMotion(); return; }
+  /* browsers that already allow motion answer without a tap; the others throw */
+  try { if (await askBrowser()) { listen(); return; } } catch (e) {}
+  if (coarse) offer();
+}
+async function askBrowser() {
+  if (!hasAsk) return true;
+  const answers = await Promise.all([window.DeviceMotionEvent, window.DeviceOrientationEvent]
+    .map(E => E && E.requestPermission ? E.requestPermission() : 'granted'));
+  return answers.every(x => x === 'granted');
+}
+motionBtn.addEventListener('click', async () => {
+  try {
+    if (!await askBrowser()) { say('Motion access was declined. Drag to turn instead.'); return; }
+    listen();
+  } catch (e) { noMotion(); }
+});
+
+/* ---------- touch, mouse, keys ---------- */
+let drag = null, keys = false;
+canvas.addEventListener('pointerdown', e => {
+  if (drag) return;
+  try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+  drag = {id:e.pointerId, x:e.clientX, y:e.clientY, moved:0, at:performance.now(), t:performance.now()};
+  turnVel = 0;
+});
+canvas.addEventListener('pointermove', e => {
+  if (!drag || e.pointerId !== drag.id) return;
+  const cx = isFull ? W / 2 : stageX, cy = isFull ? H / 2 : stageY;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y, now = performance.now();
+  let da = Math.atan2(e.clientY - cy, e.clientX - cx) - Math.atan2(drag.y - cy, drag.x - cx);
+  da = Math.atan2(Math.sin(da), Math.cos(da));
+  if (Math.hypot(e.clientX - cx, e.clientY - cy) > 22) {
+    turn -= da;
+    turnVel = clamp(-da / Math.max(.016, (now - drag.t) / 1000) * .7, -6, 6);
+  }
+  for (const p of pieces) { p.vx += dx / baseR * rnd(0, .34); p.vy -= dy / baseR * rnd(0, .34); }
+  drag.moved += Math.hypot(dx, dy); drag.x = e.clientX; drag.y = e.clientY; drag.t = now;
+});
+function release(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const now = performance.now();
+  if (e.type === 'pointerup' && drag.moved < 9 && now - drag.at < 350) setFull(!isFull);
+  if (now - drag.t > 90) turnVel = 0;
+  drag = null;
+}
+canvas.addEventListener('pointerup', release);
+canvas.addEventListener('pointercancel', release);
+
+function setFull(on) {
+  isFull = on; document.body.classList.toggle('full', on);
+  const toast = $('toast');
+  clearTimeout(toastTimer);
+  toast.classList.toggle('on', on);
+  toast.textContent = on ? 'Tap to show the controls' : '';
+  if (on) { canvas.focus({preventScroll:true}); toastTimer = setTimeout(() => toast.classList.remove('on'), 2600); }
+  else say(idleHint());
+}
+let toastTimer = 0;
+addEventListener('keydown', e => {
+  const onButton = e.target.tagName === 'BUTTON';
+  if (e.key === 'Escape') setFull(false);
+  else if (e.key === ' ' && !onButton) { e.preventDefault(); shake(1); }
+  else if (e.key === 'Enter' && e.target === canvas) setFull(!isFull);
+  else if (e.key.startsWith('Arrow')) {
+    e.preventDefault(); keys = true;
+    if (e.key === 'ArrowLeft') gt.x = clamp(gt.x - .2, -1, 1);
+    if (e.key === 'ArrowRight') gt.x = clamp(gt.x + .2, -1, 1);
+    if (e.key === 'ArrowUp') gt.y = clamp(gt.y - .2, -1, 1);
+    if (e.key === 'ArrowDown') gt.y = clamp(gt.y + .2, -1, 1);
+  }
+});
+
+/* ---------- buttons ---------- */
+const modeBtns = [...document.querySelectorAll('.seg button')];
+const showMode = () => modeBtns.forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.mode === mode)));
+modeBtns.forEach(b => b.addEventListener('click', () => { mode = +b.dataset.mode; flash = calm ? 0 : .8; showMode(); remember(); }));
+showMode();
+
+const glassBtns = SETS.map((s, i) => {
+  const b = document.createElement('button'), dot = document.createElement('i'), name = document.createElement('span');
+  dot.style.background = `conic-gradient(${[...s.colors, s.colors[0]].join(',')})`;
+  name.textContent = s.name; b.setAttribute('aria-label', s.name + ' glass');
+  b.append(dot, name);
+  b.addEventListener('click', () => { setIndex = i; flash = calm ? 0 : .6; showSet(); remember(); });
+  $('glass').append(b);
+  return b;
+});
+const showSet = () => glassBtns.forEach((b, i) => b.setAttribute('aria-pressed', String(i === setIndex)));
+showSet();
+
+$('shake').addEventListener('click', () => shake(1));
+$('expand').addEventListener('click', () => setFull(true));
+$('sound').addEventListener('click', () => {
+  soundOn = !soundOn;
+  $('sound').setAttribute('aria-pressed', String(soundOn));
+  if (soundOn) {
+    try {
+      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+      audio.resume();
+      for (let i = 0; i < 5; i++) clink(.05, i * .05);
+    } catch (e) { say("Sound isn't available here.", 2500); }
+  }
+});
+
+/* saving a picture */
+$('save').addEventListener('click', () => {
+  if (gl.isContextLost()) return;
+  draw(clock, 1);                       /* draw edge to edge, then copy it before the next frame */
+  canvas.toBlob(blob => {
+    if (!blob) return say("The picture couldn't be made. Try again.", 3000);
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = 'kaleidoscope.png'; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    say('Picture saved.', 2500);
+  }, 'image/png');
+});
+
+/* ---------- start ---------- */
+if (!gl) {
+  $('nogl').hidden = false; $('ui').hidden = true;
+} else {
+  canvas.addEventListener('webglcontextlost', e => e.preventDefault());
+  canvas.addEventListener('webglcontextrestored', () => { initGL(); resize(); });
+  initGL();
+  say(idleHint());
+  resize();
+  new ResizeObserver(resize).observe($('stage'));
+  addEventListener('resize', resize);
+  if (document.fonts) document.fonts.ready.then(resize);
+  /* let the glass settle before the first frame is shown */
+  for (let i = 0; i < 30; i++) step(.03, 0);
+  requestAnimationFrame(frame);
+  initMotion();
+}
+</script>
+</body>
+</html>
